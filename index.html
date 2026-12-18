@@ -691,18 +691,24 @@ $('subform').addEventListener('submit', async e => {
   if (!SUBSCRIBE_URL) { say('아직 저장소가 연결되지 않았어요. (테스트 모드)'); return; }
   btn.disabled = true; btn.textContent = '신청 중...';
   const body = JSON.stringify({ email, agree: true, marketing: $('submkt').checked, website: $('subweb').value });
+  let ok = false;
   try {
-    let ok = true;
+    let r = null;
     try {
-      const r = await fetch(SUBSCRIBE_URL, { method: 'POST', body });
-      const j = await r.json(); ok = !!j.ok;
-      if (j.duplicate) { say('이미 신청한 이메일이에요. 모집이 시작되면 알려 드릴게요!', true); }
-      else if (ok) say('신청 완료! 모집이 시작되면 메일로 알려 드릴게요.', true);
-      else say('신청하지 못했어요. 이메일을 확인하고 다시 시도해 주세요.');
+      r = await fetch(SUBSCRIBE_URL, { method: 'POST', body });
     } catch {
-      // 일부 브라우저에서 응답을 못 읽는 경우: 보내기만 하고 완료로 안내
+      // 응답을 못 읽는 환경: 보내기만 하고, 확인할 수 없다고 솔직하게 안내
       await fetch(SUBSCRIBE_URL, { method: 'POST', mode: 'no-cors', body });
-      say('신청 완료! 모집이 시작되면 메일로 알려 드릴게요.', true);
+      ok = true;
+      say('신청을 보냈어요. 혹시 알림이 안 오면 다시 신청해 주세요.', true);
+    }
+    if (r) {
+      let j = null;
+      try { j = await r.json(); } catch { j = null; }
+      if (!j) say('지금은 신청을 받을 수 없어요. 잠시 후 다시 시도해 주세요. (서버 응답 오류)');
+      else if (j.ok && j.duplicate) { ok = true; say('이미 신청한 이메일이에요. 모집이 시작되면 알려 드릴게요!', true); }
+      else if (j.ok) { ok = true; say('신청 완료! 모집이 시작되면 메일로 알려 드릴게요.', true); }
+      else say(j.error === 'invalid_email' ? '이메일 주소를 다시 확인해 주세요.' : '신청하지 못했어요. 잠시 후 다시 시도해 주세요. (' + (j.error || '오류') + ')');
     }
     if (ok) { $('subform').reset(); $('subterms').hidden = true; $('mktterms').hidden = true; syncAll(); }
   } catch {
